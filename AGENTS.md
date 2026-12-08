@@ -1,0 +1,2 @@
+# Instruções do projeto SOM
+Lê PROMPT.md integralmente e abre as referências SVG antes de alterar a interface. Usa as skills locais `.agents/skills/` conforme a tarefa; para redesign aplica design, motion, acústica, qualidade técnica e QA visual. Se a descoberta automática não funcionar, lê diretamente os SKILL.md. Preserva os requisitos escolares e Node/Docker. Não entregues apenas um plano. Não declares testes que não executaste.

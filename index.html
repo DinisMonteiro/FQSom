@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      if (location.protocol === 'file:') {
+        location.replace('http://127.0.0.1:3000/' + location.search + location.hash);
+      }
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#080c19" />
+    <meta name="description" content="Descobre a física do som. Observa o ar a vibrar, explora o espetro sonoro e experimenta com ondas num laboratório interativo." />
+    <link rel="icon" href="/onda.svg" type="image/svg+xml" />
+    <title>SOM / LAB — Laboratório de ondas</title>
+  </head>
+  <body>
+    <noscript><p>Ativa o JavaScript para usar as experiências interativas. <a href="http://127.0.0.1:3000/">Abrir o laboratório local</a></p></noscript>
+    <div id="root"><!-- initial-content --></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
