@@ -1,149 +1,61 @@
-import { useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
+import { gsap } from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Icon, SectionLabel } from './ui';
-
-const traits = [
-  {
-    title: 'Altura',
-    measure: 'Frequência · Hz',
-    text: 'A altura é a perceção de um som como grave ou agudo. Quanto mais ciclos a fonte completa por segundo, maior é a frequência e mais agudo tende a soar o som.',
-    examples: ['Contrabaixo · grave', 'Apito · agudo'],
-  },
-  {
-    title: 'Intensidade',
-    measure: 'Potência por área · W/m²',
-    text: 'A intensidade mede a energia que atravessa uma unidade de área por segundo. No mesmo meio, cresce com o quadrado da amplitude de pressão. O nível sonoro exprime-se em decibéis (dB). A sonoridade percebida também depende da frequência e de quem ouve.',
-    examples: ['Sussurro · menor amplitude', 'Conversa · maior amplitude'],
-  },
-  {
-    title: 'Timbre',
-    measure: 'Forma de onda · harmónicos',
-    text: 'Um piano e uma guitarra podem tocar a mesma nota e soar diferentes. A proporção entre a fundamental e os harmónicos muda a forma da onda. A maneira como a nota começa e se extingue também contribui para o timbre.',
-    examples: ['Piano · mesma nota', 'Guitarra · mesma nota'],
-  },
-  {
-    title: 'Duração',
-    measure: 'Tempo · s',
-    text: 'A duração é o intervalo entre o início e o fim de um som. Um toque curto e um toque prolongado podem ter a mesma altura e a mesma intensidade.',
-    examples: ['Toque curto', 'Toque prolongado'],
-  },
+const traits=[
+  {name:'Altura',measure:'Frequência',example:'Contrabaixo → apito',text:'Uma nota grave tem menos ciclos por segundo do que uma aguda. A altura é a forma como percebemos a frequência, medida em hertz (Hz).'},
+  {name:'Intensidade',measure:'Amplitude',example:'Sussurro → conversa',text:'Uma oscilação de pressão maior transporta mais energia. A intensidade é a potência por unidade de área (W/m²). O nível sonoro exprime-se em decibéis. A sonoridade percebida também depende da frequência e de quem ouve.'},
+  {name:'Timbre',measure:'Composição harmónica',example:'Piano → guitarra',text:'Mesmo a tocar a mesma nota, o piano e a guitarra soam diferentes. A proporção entre os harmónicos muda o contorno da onda. O ataque e o desaparecimento da nota também contribuem para o timbre.'},
+  {name:'Duração',measure:'Intervalo de tempo',example:'Toque curto → toque prolongado',text:'A duração é o tempo entre o início e o fim de um som. Um toque pode prolongar-se mantendo a mesma altura e a mesma intensidade.'},
 ];
-function trace(index: number, second: boolean) {
-  const points = [];
-  for (let i = 0; i <= 420; i++) {
-    const x = i / 420,
-      phase = x * Math.PI * 2 * (index === 0 && second ? 13 : 4);
-    let value = Math.sin(phase);
-    if (index === 1 && !second) value *= 0.26;
-    if (index === 2)
-      value =
-        (value +
-          (second ? 0.55 : 0.18) * Math.sin(phase * 2) +
-          (second ? 0.16 : 0.36) * Math.sin(phase * 3)) /
-        1.45;
-    if (index === 3)
-      value =
-        x < (second ? 0.86 : 0.29)
-          ? Math.sin(phase * 2) * Math.min(1, x * 25, ((second ? 0.86 : 0.29) - x) * 25)
-          : 0;
-    points.push(`${i},${(30 - value * 22).toFixed(2)}`);
-  }
-  return points.join(' ');
+function point(kind:number,t:number,x:number){
+  const phase=x*Math.PI*2;
+  if(kind===0)return .60*Math.sin(phase*(2+5*t));
+  if(kind===1)return (.24+.61*t)*Math.sin(phase*4);
+  if(kind===2)return .70*(Math.sin(phase*4)+.44*t*Math.sin(phase*12)+.26*t*Math.sin(phase*20))/(1+.42*t);
+  const end=.26+.69*t;
+  return .72*Math.sin(phase*6)*Math.max(0,Math.min(1,x*38,(end-x)*38));
 }
-export function Characteristics() {
-  const [active, setActive] = useState(0);
-  const reduce = useReducedMotion();
-  const selected = traits[active];
-  return (
-    <section
-      className="chapter-section section-wrap"
-      id="caracteristicas"
-      aria-labelledby="traits-title"
-    >
-      <SectionLabel number="02">Características</SectionLabel>
-      <h2 id="traits-title">
-        O que distingue os sons<span>?</span>
-      </h2>
-      <div className="trait-layout">
-        <div className="traits">
-          {traits.map((t, i) => (
-            <div key={t.title} className={'trait ' + (active === i ? 'selected' : '')}>
-              <button
-                onClick={() => setActive(i)}
-                aria-expanded={active === i}
-                aria-controls={'trait-detail-' + i}
-              >
-                <span className="trait-num">0{i + 1}</span>
-                {t.title}
-                <Icon name={active === i ? 'down' : 'plus'} size={18} />
-              </button>
-              <p id={'trait-detail-' + i} hidden={active !== i}>
-                {t.text}
-              </p>
-            </div>
-          ))}
-        </div>
-        <figure className="instrument comparison">
-          <div className="figure-head">
-            <span className="micro">
-              FIG. 03 <i>/</i> {selected.measure}
-            </span>
-            <Icon name="bars" size={18} />
-          </div>
-          <motion.div
-            key={active}
-            initial={reduce ? false : { opacity: 0.4, y: 3 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="compare-traces"
-          >
-            {selected.examples.map((e, i) => (
-              <div key={e}>
-                <strong>{e}</strong>
-                <svg
-                  viewBox="0 0 420 60"
-                  preserveAspectRatio="none"
-                  role="img"
-                  aria-label={e + ', curva ilustrativa de pressão ao longo do tempo'}
-                >
-                  <path d="M0 30H420" stroke="#384158" strokeDasharray="3 4" />
-                  <polyline
-                    points={trace(active, i === 1)}
-                    stroke={i ? '#ad91f9' : '#65e6ff'}
-                    fill="none"
-                    strokeWidth="1.8"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                </svg>
-              </div>
-            ))}
-          </motion.div>
-          <figcaption className="figure-foot">
-            Pressão relativa ao longo do tempo · exemplos ilustrativos
-          </figcaption>
-        </figure>
-      </div>
-      <div className="equations">
-        <div>
-          <span className="micro">PERÍODO</span>
-          <strong>T = 1/f</strong>
-          <p>A 440 Hz, cada ciclo demora cerca de 2,27 ms.</p>
-        </div>
-        <div>
-          <span className="micro">COMPRIMENTO DE ONDA</span>
-          <strong>λ = v/f</strong>
-          <p>
-            A distância entre duas compressões consecutivas é de cerca de 0,78 m a 440 Hz, no ar a 20 °C.
-          </p>
-        </div>
-        <div>
-          <span className="micro">VELOCIDADE</span>
-          <strong>v = fλ</strong>
-          <p>
-            No ar a 20 °C, o som propaga-se a cerca de 343 m/s. A velocidade depende do meio e da
-            temperatura.
-          </p>
-        </div>
-      </div>
-    </section>
-  );
+function pathAt(p:number){
+  const i=Math.min(3,Math.floor(p)),local=Math.min(1,(p-i)/.82),blend=Math.max(0,(p-i-.82)/.18);
+  let d='';
+  for(let n=0;n<=420;n++){
+    const x=n/420;
+    const value=point(i,local,x)*(1-blend)+point(Math.min(3,i+1),0,x)*blend;
+    d+=(n?' L':'M')+(x*620).toFixed(1)+' '+(90-82*value).toFixed(2);
+  }
+  return d;
+}
+export function Characteristics(){
+  const content=useRef<HTMLDivElement>(null),trace=useRef<SVGPathElement>(null),[index,setIndex]=useState(0);
+  useEffect(()=>{
+    gsap.registerPlugin(ScrollTrigger);
+    const el=content.current!,notes=[...el.querySelectorAll<HTMLElement>('.trait-note')];
+    const update=()=>{
+      const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const focus=innerHeight*(innerWidth<=700?.68:.51);
+      let i=0;
+      notes.forEach((note,n)=>{if(note.getBoundingClientRect().top<=focus)i=n;});
+      const rect=notes[i].getBoundingClientRect(), fraction=Math.max(0,Math.min(.999,(focus-rect.top)/rect.height));
+      setIndex(i);trace.current?.setAttribute('d',pathAt(i+(reduced?.65:fraction)));
+    };
+    const trigger=ScrollTrigger.create({trigger:el,start:'top bottom',end:'bottom top',onRefresh:update,onUpdate:update});update();
+    return ()=>trigger.kill();
+  },[]);
+  return <section id="caracteristicas" className="chapter-section section-wrap">
+    <SectionLabel number="04">Características</SectionLabel><h2>O que distingue os sons?</h2>
+    <div className="traits-story" ref={content}><figure className="traits-figure">
+      <div className="figure-head"><span>{traits[index].measure}</span><span className="mono">0{index+1} / 04</span></div>
+      <svg viewBox="0 0 620 180" preserveAspectRatio="none" role="img" aria-label={'Variação da pressão ao longo do tempo, '+traits[index].name.toLowerCase()}>
+      {[12,51,90,129,168].map(y=><path key={y} d={'M0 '+y+'h620'} stroke="#353832" strokeDasharray={y===90?undefined:'2 6'}/>)}
+      <path ref={trace} d={pathAt(0)} fill="none" stroke="#d3dec1" strokeWidth="2" vectorEffect="non-scaling-stroke"/></svg>
+      <figcaption className="figure-foot">Pressão relativa ao longo do tempo · escala ilustrativa</figcaption>
+      <nav className="trait-links" aria-label="Características">{traits.map((t,i)=><a key={t.name} href={'#traco-'+i} aria-current={i===index?'step':undefined}>{t.name}</a>)}</nav>
+    </figure><div>{traits.map((t,i)=><article className="trait-note" id={'traco-'+i} key={t.name}>
+      <span className="mono">0{i+1} / 04</span><h3>{t.name}</h3><p className="trait-example">{t.example}</p><p>{t.text}</p>
+    </article>)}</div></div>
+    <details className="text-detail"><summary>Período, velocidade e comprimento de onda <span>+</span></summary>
+    <div className="formulae"><div><h3>T = 1/f</h3><p>A 440 Hz, cada ciclo demora cerca de 2,27 ms.</p></div><div><h3>v = fλ</h3><p>No ar a 20 °C, o som propaga-se a cerca de 343 m/s. A 440 Hz, o comprimento de onda é de 343/440 ≈ 0,78 m entre duas compressões consecutivas.</p></div></div></details>
+    <a className="text-link" href="#espetro">Explorar o espetro <Icon name="down" size={14}/></a>
+  </section>;
 }

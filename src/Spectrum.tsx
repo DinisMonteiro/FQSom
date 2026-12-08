@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { gsap } from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { SectionLabel, format } from './ui';
 
 const examples = [
@@ -22,6 +24,15 @@ function frequencyAt(tick: number) {
 }
 export function Spectrum() {
   const [hz, setHz] = useState(440);
+  const scale=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    gsap.registerPlugin(ScrollTrigger);
+    const mm=gsap.matchMedia();
+    mm.add('(prefers-reduced-motion: no-preference)',()=>{
+      gsap.fromTo(scale.current,{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0% 0 0)',ease:'none',scrollTrigger:{trigger:scale.current,start:'top 97%',end:'top 65%',scrub:true}});
+    });
+    return ()=>mm.revert();
+  },[]);
   const band = hz < 20 ? 0 : hz <= 20000 ? 1 : 2;
   return (
     <section
@@ -29,21 +40,21 @@ export function Spectrum() {
       id="espetro"
       aria-labelledby="spectrum-title"
     >
-      <SectionLabel number="03">Audição</SectionLabel>
+      <SectionLabel number="05">Audição</SectionLabel>
       <div className="spectrum-intro">
         <h2 id="spectrum-title">
           Espetro sonoro<span>.</span>
         </h2>
         <div className="spectrum-heading">
           <span className="micro">
-            FIG. 05 <i>/</i> ESCALA LOGARÍTMICA
+          ESCALA LOGARÍTMICA
           </span>
           <output htmlFor="spectrum-cursor">{hzLabel(hz)}</output>
         </div>
       </div>
       <div className="spectrum-board">
         <div className="spectrum-scale">
-          <div className="band-strip" aria-hidden="true">
+          <div ref={scale} className="band-strip" aria-hidden="true">
             {bands.map((b, i) => (
               <i key={b} style={{ width: [position(20), 50, 100 - position(20000)][i] + '%' }} />
             ))}
@@ -121,7 +132,7 @@ export function Spectrum() {
           frequência e a cor indica a intensidade.
         </p>
         <a className="text-link" href="#laboratorio">
-          Voltar ao laboratório ↑
+          Experimentar no laboratório ↓
         </a>
       </details>
     </section>

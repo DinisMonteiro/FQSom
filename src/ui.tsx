@@ -1,6 +1,3 @@
-import { useEffect, useRef } from 'react';
-import { useReducedMotion } from 'motion/react';
-
 const paths = {
   pulse: 'M1 12h3l2.5-6 3.2 14 3.5-18 3.3 20 2.8-14 2.1 4H24',
   wave: 'M1 12c3.5 0 3-8 6.5-8s3.5 16 7 16 3.5-8 8.5-8',
@@ -42,7 +39,9 @@ export function Icon({ name, size = 20 }: { name: keyof typeof paths; size?: num
 export function Brand() {
   return (
     <a className="brand" href="#inicio" aria-label="SOM / LAB, início">
-      <Icon name="pulse" size={33} />
+      <svg width="30" height="27" viewBox="0 0 30 27" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+        <path d="M1 17c3.5 0 4-9 7-9s3.2 12 6.4 12S17.5 4 21 4s3.5 11 8 11M1 21c3.5 0 4-9 7-9s3.2 12 6.4 12S17.5 8 21 8s3.5 11 8 11"/>
+      </svg>
       <span>
         SOM <i>/</i> LAB
       </span>
@@ -56,67 +55,6 @@ export function SectionLabel({ number, children }: { number: string; children: R
       <b aria-hidden="true" /> {children}
     </div>
   );
-}
-export function useDrawing(
-  draw: (ctx: CanvasRenderingContext2D, width: number, height: number, time: number) => void,
-  paused = false,
-) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const time = useRef(0);
-  const reduce = useReducedMotion();
-  useEffect(() => {
-    const canvas = ref.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
-    let frame = 0,
-      last = 0,
-      visible = false;
-    let width = 0,
-      height = 0;
-    function paint() {
-      ctx!.clearRect(0, 0, width, height);
-      draw(ctx!, width, height, time.current);
-    }
-    function tick(now: number) {
-      if (now - last >= 1000 / 32) {
-        time.current += last ? Math.min((now - last) / 1000, 0.075) : 0;
-        last = now;
-        paint();
-      }
-      frame = requestAnimationFrame(tick);
-    }
-    function sync() {
-      cancelAnimationFrame(frame);
-      last = 0;
-      if (visible && !paused && !reduce && !document.hidden) frame = requestAnimationFrame(tick);
-    }
-    function resize() {
-      const rect = canvas!.getBoundingClientRect();
-      width = rect.width;
-      height = rect.height;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas!.width = Math.round(width * dpr);
-      canvas!.height = Math.round(height * dpr);
-      ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
-      paint();
-    }
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      sync();
-    });
-    const size = new ResizeObserver(resize);
-    observer.observe(canvas);
-    size.observe(canvas);
-    resize();
-    document.addEventListener('visibilitychange', sync);
-    return () => {
-      observer.disconnect();
-      size.disconnect();
-      cancelAnimationFrame(frame);
-      document.removeEventListener('visibilitychange', sync);
-    };
-  }, [draw, paused, reduce]);
-  return ref;
 }
 export const format = (n: number, digits = 0) =>
   n.toLocaleString('pt-PT', { maximumFractionDigits: digits });

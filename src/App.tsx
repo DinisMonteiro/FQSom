@@ -1,149 +1,56 @@
 import { useEffect, useRef, useState } from 'react';
 import { MotionConfig, motion, useScroll } from 'motion/react';
 import { Brand, Icon } from './ui';
-import { useTone } from './audio';
-import { Hero } from './Hero';
-import { Fundamentals } from './Fundamentals';
+import { Story } from './Story';
 import { Characteristics } from './Characteristics';
-import { Lab } from './Lab';
 import { Spectrum } from './Spectrum';
+import { Lab } from './Lab';
 import { Review } from './Review';
+import { useTone, type Tone } from './audio';
 
-const links = [
-  ['01', 'Fundamentos', 'fundamentals'],
-  ['02', 'Características', 'caracteristicas'],
-  ['03', 'Espetro', 'espetro'],
-  ['04', 'Revisão', 'revisao'],
-];
-function Header() {
-  const [open, setOpen] = useState(false),
-    [active, setActive] = useState('inicio');
-  const menuButton = useRef<HTMLButtonElement>(null);
-  const { scrollYProgress } = useScroll();
-  useEffect(() => {
-    if (open) document.querySelector<HTMLAnchorElement>('#chapters a')?.focus();
-  }, [open]);
-  useEffect(() => {
-    const sections = [...document.querySelectorAll<HTMLElement>('main > section')];
-    let raf = 0;
-    function update() {
-      raf = 0;
-      const reachedEnd =
-        Math.ceil(window.scrollY + innerHeight) >= document.documentElement.scrollHeight;
-      const current = reachedEnd
-        ? sections.at(-1)
-        : sections.filter((s) => s.getBoundingClientRect().top <= 135).at(-1);
-      setActive(current?.id ?? 'inicio');
+const chapters=[['inicio','Introdução'],['fundamentals','Produção'],['propagacao','Propagação'],['caracteristicas','Características'],['espetro','Espetro'],['laboratorio','Laboratório'],['revisao','Conclusão']];
+function Navigation({tone}:{tone:Tone}){
+  const [active,setActive]=useState(0),[open,setOpen]=useState(false),[scrolled,setScrolled]=useState(false);
+  const menu=useRef<HTMLButtonElement>(null),panel=useRef<HTMLElement>(null);
+  const {scrollYProgress}=useScroll();
+  useEffect(()=>{
+    const elements=chapters.map(([id])=>document.getElementById(id));let frame=0;
+    function update(){
+      frame=0;let current=0;elements.forEach((s,i)=>{if(s&&s.getBoundingClientRect().top<=Math.min(innerHeight*.44,310))current=i;});
+      if(Math.ceil(scrollY+innerHeight)>=document.documentElement.scrollHeight)current=6;
+      setActive(current);setScrolled(scrollY>50);
     }
-    function scroll() {
-      if (!raf) raf = requestAnimationFrame(update);
-    }
-    function escape(e: KeyboardEvent) {
-      if (e.key === 'Escape' && menuButton.current?.getAttribute('aria-expanded') === 'true') {
-        setOpen(false);
-        menuButton.current.focus();
-      }
-    }
-    function close() {
-      setOpen(false);
-    }
-    update();
-    window.addEventListener('scroll', scroll, { passive: true });
-    window.addEventListener('hashchange', close);
-    document.addEventListener('keydown', escape);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener('scroll', scroll);
-      window.removeEventListener('hashchange', close);
-      document.removeEventListener('keydown', escape);
-    };
-  }, []);
-  return (
-    <header className="top">
-      <div className="header-inner section-wrap">
-        <Brand />
-        <nav
-          id="chapters"
-          aria-label="Navegação principal"
-          className={'main-nav' + (open ? ' open' : '')}
-        >
-          {links.map(([n, title, id]) => (
-            <a
-              key={id}
-              href={'#' + id}
-              aria-current={active === id ? 'location' : undefined}
-              onClick={() => setOpen(false)}
-            >
-              <small>{n}</small>
-              {title}
-            </a>
-          ))}
-        </nav>
-        <div className="header-tools">
-          <a
-            href="#laboratorio"
-            className="lab-link"
-            aria-current={active === 'laboratorio' ? 'location' : undefined}
-            onClick={() => setOpen(false)}
-          >
-            <Icon name="flask" size={16} />
-            Laboratório
-          </a>
-          <button
-            ref={menuButton}
-            className="mobile-menu icon-btn"
-            aria-controls="chapters"
-            aria-label={open ? 'Fechar menu' : 'Abrir menu'}
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-          >
-            <Icon name={open ? 'close' : 'menu'} />
-          </button>
-        </div>
-      </div>
-      <motion.div className="read-progress" style={{ scaleX: scrollYProgress }} />
-    </header>
-  );
+    function scroll(){if(!frame)frame=requestAnimationFrame(update);}
+    update();addEventListener('scroll',scroll,{passive:true});addEventListener('resize',scroll);
+    return ()=>{removeEventListener('scroll',scroll);removeEventListener('resize',scroll);cancelAnimationFrame(frame);};
+  },[]);
+  useEffect(()=>{
+    if(!open)return;
+    panel.current?.querySelector('a')?.focus();
+    function escape(e:KeyboardEvent){if(e.key==='Escape'){setOpen(false);menu.current?.focus();}}
+    function outside(e:PointerEvent){if(!panel.current?.contains(e.target as Node)&&!menu.current?.contains(e.target as Node))setOpen(false);}
+    function close(){setOpen(false);}
+    addEventListener('keydown',escape);addEventListener('hashchange',close);addEventListener('pointerdown',outside);
+    return ()=>{removeEventListener('keydown',escape);removeEventListener('hashchange',close);removeEventListener('pointerdown',outside);};
+  },[open]);
+  return <><header className={'top'+(scrolled||open?' shaded':'')}><div className="header-inner"><Brand/>
+    <nav className="top-links" aria-label="Navegação principal"><a href="#fundamentals">Percurso</a><a href="#laboratorio">Laboratório</a><a href="#quiz">Quiz</a></nav>
+    <div className="header-tools">{tone.playing&&<button className="stop-anywhere" onClick={tone.stop}><Icon name="stop" size={12}/> Parar som</button>}
+    <button className="index-button" ref={menu} aria-expanded={open} aria-controls="chapters" onClick={()=>setOpen(!open)}>{open?'Fechar':'Índice'}<Icon name={open?'close':'menu'} size={15}/></button></div></div>
+    <nav id="chapters" className="index-panel" ref={panel} hidden={!open} aria-label="Índice da experiência">{chapters.map(([id,name],i)=><a key={id} href={'#'+id} aria-current={i===active?'location':undefined} onClick={()=>setOpen(false)}><small>0{i+1}</small>{name}<Icon name="corner" size={14}/></a>)}</nav>
+    <motion.div className="read-progress" style={{scaleX:scrollYProgress}}/>
+  </header>
+  {active<3&&<nav className="scene-nav" aria-label="Cenas">{chapters.map(([id,title],i)=><a href={'#'+id} key={id} aria-label={'Cena '+(i+1)+', '+title} aria-current={active===i?'location':undefined}><span>{title}</span><b/></a>)}</nav>}</>;
 }
-export function App() {
-  const tone = useTone();
-  useEffect(() => {
-    // O primeiro salto por fragmento pode anteceder a montagem do React e das fontes.
-    const id = location.hash.slice(1);
-    if (id)
-      void document.fonts.ready.then(() => {
-        if (location.hash.slice(1) === id)
-          document.getElementById(id)?.scrollIntoView({ behavior: 'instant' });
-      });
-  }, []);
-  return (
-    <MotionConfig reducedMotion="user">
-      <a className="skip" href="#fundamentals">
-        Saltar para os fundamentos
-      </a>
-      <Header />
-      <main>
-        <Hero tone={tone} />
-        <Fundamentals />
-        <Characteristics />
-        <Lab tone={tone} />
-        <Spectrum />
-        <Review />
-      </main>
-      {tone.error && (
-        <div className="audio-error" role="status">
-          {tone.error}
-        </div>
-      )}
-      <footer>
-        <div className="section-wrap">
-          <Brand />
-          <span>Laboratório de ondas</span>
-          <a href="#inicio">
-            Voltar ao início <Icon name="up" size={16} />
-          </a>
-        </div>
-      </footer>
-    </MotionConfig>
-  );
+export function App(){
+  const tone=useTone();
+  useEffect(()=>{
+    const id=location.hash.slice(1);
+    if(id)void document.fonts.ready.then(()=>{if(location.hash.slice(1)===id)document.getElementById(id)?.scrollIntoView({behavior:'instant'});});
+  },[]);
+  return <MotionConfig reducedMotion="user"><a className="skip" href="#fundamentals">Saltar para os fundamentos</a><Navigation tone={tone}/>
+    <main><Story/><Characteristics/><Spectrum/><Lab tone={tone}/><Review/></main>
+    {tone.error&&<p role="status" className="audio-error">{tone.error}</p>}
+    <footer><div className="section-wrap"><Brand/><span>Laboratório de ondas</span><a href="#inicio">Voltar ao início <Icon name="up" size={15}/></a></div></footer>
+  </MotionConfig>;
 }

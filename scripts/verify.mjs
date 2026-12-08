@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core';
 const require = createRequire(import.meta.url);
 const base = process.env.BASE_URL ?? 'http://localhost:3000';
 const browser = await chromium.launch(
-  process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' },
+  { ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), args: ['--enable-unsafe-swiftshader'] },
 );
 const errors = [];
 async function openPage(viewport, reducedMotion = 'reduce', hash = '') {
@@ -14,37 +14,34 @@ async function openPage(viewport, reducedMotion = 'reduce', hash = '') {
   page.on('console', (e) => {
     if (e.type() === 'error') errors.push(e.text());
   });
-  // Os nós de áudio são reais. Os contadores observam apenas a sua criação e parâmetros.
   await page.addInitScript(() => {
-    window.audioLog = { contexts: 0, notes: [], gains: [], spectra: [] };
-    const Native = window.AudioContext;
-    window.AudioContext = class extends Native {
-      constructor(...args) {
-        super(...args);
-        window.audioLog.contexts++;
+    const log=window.audioLog={contexts:0,notes:[],stops:0,frequencies:[],gains:[],spectra:[]};
+    function observe(param,array){
+      const schedule=param.setTargetAtTime.bind(param);
+      param.setTargetAtTime=(value,...args)=>{array.push(value);return schedule(value,...args);};
+    }
+    const Native=window.AudioContext;
+    window.AudioContext=class extends Native{
+      constructor(...args){super(...args);log.contexts++;}
+      createOscillator(){
+        const osc=super.createOscillator(),start=osc.start.bind(osc),stop=osc.stop.bind(osc);
+        osc.start=(...args)=>{log.notes.push(osc.frequency.value);return start(...args);};
+        osc.stop=(...args)=>{log.stops++;return stop(...args);};
+        observe(osc.frequency,log.frequencies);return osc;
       }
-      createOscillator() {
-        const node = super.createOscillator(),
-          start = node.start.bind(node);
-        node.start = (...args) => {
-          window.audioLog.notes.push({ type: node.type, hz: node.frequency.value });
-          return start(...args);
+      createGain(){
+        const gain=super.createGain(),analyser=this.createAnalyser();
+        analyser.fftSize=4096;
+        gain.connect(analyser);
+        window.signal=()=>{
+          const data=new Float32Array(analyser.fftSize);analyser.getFloatTimeDomainData(data);
+          const crossings=[];
+          data.forEach((v,i)=>{if(v>0&&data[i-1]<=0)crossings.push(i);});
+          return {peak:Math.max(...data), hz:(crossings.length-1)*this.sampleRate/(crossings.at(-1)-crossings[0])};
         };
-        return node;
+        observe(gain.gain,log.gains);return gain;
       }
-      createGain() {
-        const node = super.createGain(),
-          ramp = node.gain.linearRampToValueAtTime.bind(node.gain);
-        node.gain.linearRampToValueAtTime = (value, time) => {
-          window.audioLog.gains.push(value);
-          return ramp(value, time);
-        };
-        return node;
-      }
-      createPeriodicWave(real, imag, options) {
-        window.audioLog.spectra.push(Array.from(imag));
-        return super.createPeriodicWave(real, imag, options);
-      }
+      createPeriodicWave(real,imag,options){log.spectra.push([...imag]);return super.createPeriodicWave(real,imag,options);}
     };
   });
   await page.goto(base + '/' + hash, { waitUntil: 'networkidle' });
@@ -69,93 +66,61 @@ try {
   assert.deepEqual(await response.json(), { status: 'ok' });
   passed('Servidor e /api/health');
   const desktop = await openPage({ width: 1440, height: 900 }, 'no-preference');
-  const canvas = desktop.locator('.field-plot canvas');
-  const frame = () => canvas.evaluate((c) => c.toDataURL());
-  const firstFrame = await frame();
-  await desktop.waitForTimeout(170);
-  assert.notEqual(await frame(), firstFrame);
-  await desktop.getByRole('button', { name: 'Pausar animação da onda' }).click();
-  const still = await frame();
+  const jump=(page,id,offset=0)=>page.evaluate(([id,offset])=>scrollTo({top:document.getElementById(id).getBoundingClientRect().top+scrollY+offset,behavior:'instant'}),[id,offset]);
+  await desktop.locator('.story-stage.rendered canvas').waitFor();
+  const crop={x:930,y:380,width:220,height:150};
+  const frame=()=>desktop.screenshot({clip:crop});
+  const first=await frame();await desktop.waitForTimeout(170);assert.ok(!first.equals(await frame()),'partículas em movimento');
+  await desktop.locator('.opening .motion-button').click();await desktop.waitForTimeout(220);
+  const still=await frame();await desktop.waitForTimeout(200);assert.ok(still.equals(await frame()),'pausa');
+  await desktop.getByRole('link',{name:'Explorar o som'}).click();await desktop.waitForURL('**/#fundamentals');
+  await jump(desktop,'inicio',530);await desktop.waitForTimeout(120);
+  assert.equal(await desktop.locator('.story-stage').evaluate(el=>Math.round(el.getBoundingClientRect().top)),0);
+  assert.ok(!still.equals(await frame()),'câmara ligada ao scroll mesmo em pausa');
+  await jump(desktop,'propagacao');await desktop.waitForTimeout(250);const before=await frame();
+  await desktop.getByRole('button',{name:'Avançar um passo'}).click();await desktop.waitForTimeout(180);
+  assert.ok(!before.equals(await frame()),'propagação manual');
+  const traces=new Set();
+  for(let i=0;i<4;i++){await jump(desktop,'traco-'+i);await desktop.waitForTimeout(100);traces.add(await desktop.locator('.traits-figure svg path').last().getAttribute('d'));}
+  assert.equal(traces.size,4);
+  await desktop.locator('#caracteristicas summary').click();assert.ok(await desktop.getByText('v = fλ').isVisible());
+  assert.equal(await desktop.evaluate(()=>audioLog.contexts),0);
+  passed('Campo WebGL animado, pausa, pinning, avanço manual e quatro transformações do traço');
+  const lab=desktop.locator('#laboratorio'),freq=lab.getByLabel('Frequência',{exact:true}),volume=lab.getByLabel('Volume',{exact:true});
+  await jump(desktop,'laboratorio',-76);
+  await lab.getByRole('button',{name:'Iniciar',exact:true}).click();
+  await desktop.waitForFunction(()=>window.signal?.().peak>.001);
+  await desktop.waitForTimeout(1700);
+  assert.ok(Math.abs((await desktop.evaluate(()=>signal())).hz-440)<4);
+  const box=await freq.boundingBox();
+  await desktop.mouse.move(box.x+box.width*.18,box.y+box.height/2);await desktop.mouse.down();
+  await desktop.mouse.move(box.x+box.width*.61,box.y+box.height/2,{steps:14});
   await desktop.waitForTimeout(180);
-  assert.equal(await frame(), still);
-  await desktop.getByRole('button', { name: 'Retomar animação da onda' }).click();
-  await desktop.waitForTimeout(180);
-  assert.notEqual(await frame(), still);
-  passed('Onda animada, pausa e retoma');
-  assert.equal(await desktop.evaluate(() => audioLog.contexts), 0);
-  await desktop.locator('.listen').click();
-  await desktop.getByRole('button', { name: 'Parar exemplo' }).waitFor();
-  await desktop.locator('.listen').click();
-  assert.equal(await desktop.evaluate(() => audioLog.notes[0].hz), 440);
-  await desktop.getByRole('link', { name: 'Explorar o som' }).click();
-  await desktop.waitForURL('**/#fundamentals');
-  await desktop.getByRole('button', { name: 'Pausar propagação' }).click();
-  const air = desktop.locator('.air-plot canvas'),
-    beforeStep = await air.evaluate((c) => c.toDataURL());
-  await desktop.getByRole('button', { name: 'Avançar um passo na propagação' }).click();
-  assert.notEqual(await air.evaluate((c) => c.toDataURL()), beforeStep);
-  passed('Entrada por âncora e avanço manual das partículas');
-  for (const [index, title] of ['Altura', 'Intensidade', 'Timbre', 'Duração'].entries()) {
-    const tab = desktop.locator('.trait button').nth(index);
-    await tab.click();
-    assert.equal(await tab.getAttribute('aria-expanded'), 'true');
-    assert.ok(await desktop.locator('#trait-detail-' + index).isVisible(), title);
+  const hz=Number(await freq.inputValue()),heard=await desktop.evaluate(()=>signal());
+  assert.ok(hz>900&&Math.abs(heard.hz-hz)<6&&heard.peak>.001,'frequência muda durante o arrastamento');
+  await desktop.mouse.up();
+  await volume.fill('70');await desktop.waitForTimeout(160);assert.ok((await desktop.evaluate(()=>signal())).peak>heard.peak*2);
+  await freq.fill('440');await lab.locator('summary').click();
+  for(const [i,title] of ['Sinusoidal','Triangular','Quadrada','Dente de serra'].entries()){
+    await lab.getByRole('button',{name:title,exact:true}).click();
+    const bars=await lab.locator('.bar-well i').evaluateAll(nodes=>nodes.map(el=>parseFloat(el.style.height)));
+    assert.equal(bars[0],100);assert.equal(bars[1],i===3?50:0);
+    assert.ok(Math.abs(bars[2]-[0,100/9,100/3,100/3][i])<.01);
+    if(i>0){const coeff=await desktop.evaluate(()=>audioLog.spectra.at(-1));assert.equal(coeff[1],1);assert.equal(coeff[2],i===3?-.5:0);assert.ok(Math.abs(coeff[3]-(i===1?-1/9:1/3))<.00001);}
   }
-  const lab = desktop.locator('#laboratorio'),
-    freq = lab.getByLabel('Frequência', { exact: true });
-  const amp = lab.getByLabel('Amplitude relativa', { exact: true });
-  await freq.fill('100');
-  await freq.press('ArrowRight');
-  assert.equal(await freq.inputValue(), '101');
-  await amp.fill('0');
-  assert.ok(await lab.getByRole('button', { name: 'Ouvir exemplo' }).isDisabled());
-  await amp.fill('100');
-  await lab.getByRole('button', { name: 'Timbre', exact: true }).click();
-  for (const [index, title] of ['Senoidal', 'Triangular', 'Quadrada'].entries()) {
-    await freq.fill('440');
-    await lab.getByRole('button', { name: title, exact: true }).click();
-    const bars = await lab
-      .locator('.bar-well i')
-      .evaluateAll((nodes) => nodes.map((el) => parseFloat(el.style.height)));
-    assert.equal(bars[0], 100);
-    assert.equal(bars[1], 0);
-    assert.ok(Math.abs(bars[2] - [0, 100 / 9, 100 / 3][index]) < 0.01);
-    await lab.getByRole('button', { name: 'Ouvir exemplo' }).click();
-    await lab.getByRole('button', { name: 'Parar exemplo' }).waitFor();
-    assert.deepEqual(await desktop.evaluate(() => audioLog.notes.at(-1)), {
-      hz: 440,
-      type: index === 0 ? 'sine' : 'custom',
-    });
-    if (index > 0) {
-      const partials = await desktop.evaluate(() => audioLog.spectra.at(-1));
-      assert.equal(partials[1], 1);
-      assert.equal(partials[2], 0);
-      assert.ok(Math.abs(partials[3] - (index === 1 ? -1 / 9 : 1 / 3)) < 0.00001);
-      assert.ok((partials.length - 1) * 440 <= 2000);
-    }
-    await lab.getByRole('button', { name: 'Parar exemplo' }).click();
-  }
-  for (const hz of [100, 2000]) {
-    await freq.fill(String(hz));
-    await lab.getByRole('button', { name: 'Ouvir exemplo' }).click();
-    await lab.getByRole('button', { name: 'Parar exemplo' }).waitFor();
-    assert.equal(await desktop.evaluate(() => audioLog.notes.at(-1).hz), hz);
-    await lab.getByRole('button', { name: 'Ouvir exemplo' }).waitFor({ timeout: 3000 });
-  }
-  await lab.getByRole('button', { name: 'Ouvir exemplo' }).click();
-  await lab.getByRole('button', { name: 'Silenciar áudio' }).click();
-  assert.ok(await lab.getByRole('button', { name: 'Ouvir exemplo' }).isDisabled());
-  await lab.getByRole('button', { name: 'Ativar áudio' }).click();
-  await lab.getByRole('button', { name: 'Ouvir exemplo' }).click();
-  await lab.getByRole('button', { name: 'Parar exemplo' }).waitFor();
-  await desktop.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-  await lab.getByRole('button', { name: 'Ouvir exemplo' }).waitFor();
-  assert.ok(
-    await desktop.evaluate(() => Math.max(...audioLog.gains) <= 0.026 && audioLog.gains.includes(0)),
-  );
-  passed(
-    'Quatro características, três timbres, harmónicos, sliders, áudio explícito de 100–2000 Hz, ganho, fim automático, stop, mute e pagehide',
-  );
+  for(const endpoint of ['100','2000']){await freq.fill(endpoint);assert.equal(await desktop.evaluate(()=>audioLog.frequencies.at(-1)),Number(endpoint));}
+  await lab.getByRole('button',{name:'Silenciar',exact:true}).click();await desktop.waitForTimeout(250);
+  assert.ok((await desktop.evaluate(()=>signal())).peak<.00005);
+  await lab.getByRole('button',{name:'Ativar áudio'}).click();
+  await jump(desktop,'revisao');await desktop.waitForFunction(()=>signal().peak>.001);
+  assert.deepEqual(await desktop.evaluate(()=>[audioLog.contexts,audioLog.notes.length,audioLog.stops]),[1,1,0]);
+  const stop=desktop.getByRole('button',{name:'Parar som',exact:true});assert.ok((await stop.boundingBox()).y<80);await stop.click();
+  await desktop.waitForTimeout(180);assert.equal(await desktop.evaluate(()=>signal().peak),0);
+  await lab.getByRole('button',{name:'Iniciar',exact:true}).click();
+  await desktop.waitForFunction(()=>audioLog.notes.length===2);await desktop.evaluate(()=>dispatchEvent(new Event('pagehide')));
+  assert.deepEqual(await desktop.evaluate(()=>[audioLog.contexts,audioLog.stops]),[1,2]);
+  assert.ok(await desktop.evaluate(()=>Math.max(...audioLog.gains)<=.026&&audioLog.gains.includes(0)));
+  passed('Web Audio medido com AnalyserNode durante o arrasto, ganho, quatro timbres, mute, paragem global e saída da página');
   const spec = desktop.locator('#espetro'),
     cursor = spec.getByRole('slider');
   const notesBefore = await desktop.evaluate(() => audioLog.notes.length);
@@ -198,46 +163,35 @@ try {
     await desktop.locator('summary').filter({ hasText: name }).click();
   assert.equal(await desktop.locator('.sources a').count(), 6);
   passed('Quiz com resposta correta e incorreta, pontuação, reinício, glossário e seis fontes');
-  await audit(desktop);
-  for (const [width, height] of [
-    [1440, 900],
-    [1024, 768],
-    [390, 844],
-    [320, 640],
-  ]) {
-    const page = await openPage({ width, height }, 'reduce', '#fundamentals');
-    const top = await page.locator('#fundamentals').evaluate((el) => el.getBoundingClientRect().top);
-    assert.ok(top >= 59 && top < 90, 'âncora direta: ' + top);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
-    await page.goto('about:blank');
-    await page.goto(base, { waitUntil: 'networkidle' });
-    await page.locator('.skip').waitFor({ state: 'attached' });
-    await page.keyboard.press('Tab');
-    assert.ok(
-      await page
-        .locator('.skip')
-        .evaluate((el) => el === document.activeElement && el.matches(':focus-visible')),
-    );
-    const wave = page.locator('.field-plot canvas');
-    const start = await wave.evaluate((c) => c.toDataURL());
-    await page.waitForTimeout(200);
-    assert.equal(await wave.evaluate((c) => c.toDataURL()), start);
-    if (width === 390) {
-      await page.getByRole('button', { name: 'Abrir menu' }).click();
-      await page.keyboard.press('Escape');
-      assert.equal(await page.locator('.mobile-menu').getAttribute('aria-expanded'), 'false');
-      await page.keyboard.press('Enter');
-      await page.locator('#chapters a[href="#espetro"]').click();
-      await page.waitForURL('**/#espetro');
-      assert.equal(await page.locator('.mobile-menu').getAttribute('aria-expanded'), 'false');
-      await audit(page);
+  await audit(desktop);await desktop.close();
+  for(const [width,height] of [[1440,900],[1024,768],[390,844],[320,640]]){
+    const p=await openPage({width,height},'reduce','#fundamentals');
+    const top=await p.locator('#fundamentals').evaluate(el=>el.getBoundingClientRect().top);
+    assert.ok(top>=-1&&top<90,'âncora direta '+top);
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+    await p.goto('about:blank');await p.goto(base,{waitUntil:'networkidle'});await p.keyboard.press('Tab');
+    assert.ok(await p.locator('.skip').evaluate(el=>el===document.activeElement&&el.matches(':focus-visible')));
+    await p.locator('.story-stage.rendered').waitFor();
+    assert.equal(await p.locator('.opening .motion-button').count(),0);
+    const clip={x:width*.25,y:height*.40,width:110,height:96};
+    const still=await p.screenshot({clip});await p.waitForTimeout(220);assert.ok(still.equals(await p.screenshot({clip})),'movimento reduzido');
+    if(width===390){
+      const menu=p.locator('.index-button');await menu.click();await p.keyboard.press('Escape');
+      assert.equal(await menu.getAttribute('aria-expanded'),'false');await p.keyboard.press('Enter');
+      await p.locator('#chapters a[href="#espetro"]').click();await p.waitForURL('**/#espetro');
+      assert.equal(await menu.getAttribute('aria-expanded'),'false');await audit(p);
     }
-    await page.close();
+    await p.close();
   }
-  assert.deepEqual(errors, []);
-  passed(
-    'Âncoras diretas, teclado, menu móvel, movimento reduzido, larguras de 320 a 1440 px, auditorias axe em desktop e telemóvel e consola sem erros',
-  );
-} finally {
-  await browser.close();
-}
+  const fallback=await browser.newPage({viewport:{width:390,height:844}});
+  await fallback.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){if(type.startsWith('webgl'))return null;return original.call(this,type,...args);};});
+  await fallback.goto(base,{waitUntil:'networkidle'});assert.equal(await fallback.locator('.story-stage canvas').count(),0);assert.ok(await fallback.locator('.scene-diagram').isVisible());
+  await jump(fallback,'propagacao');const dot=fallback.locator('.diagram-marker'),start=await dot.getAttribute('cx');
+  await fallback.getByRole('button',{name:'Avançar um passo'}).click();await fallback.waitForFunction(value=>document.querySelector('.diagram-marker').getAttribute('cx')!==value,start);
+  await fallback.close();
+  const plain=await browser.newPage({javaScriptEnabled:false});await plain.goto(base);
+  assert.ok(await plain.getByRole('heading',{name:'Ver. Ouvir. Compreender.'}).isVisible());
+  assert.ok(await plain.getByRole('link',{name:'Explorar o som'}).isVisible());await plain.close();
+  assert.deepEqual(errors,[]);
+  passed('Teclado, menu, âncoras diretas, 320–1440 px, movimento reduzido, composição sem WebGL e HTML inicial sem JavaScript. Axe desktop e móvel sem violações detetadas.');
+}finally{await browser.close();}
