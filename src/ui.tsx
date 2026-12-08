@@ -39,8 +39,17 @@ export function Icon({ name, size = 20 }: { name: keyof typeof paths; size?: num
 export function Brand() {
   return (
     <a className="brand" href="#inicio" aria-label="SOM / LAB, início">
-      <svg width="30" height="27" viewBox="0 0 30 27" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-        <path d="M1 17c3.5 0 4-9 7-9s3.2 12 6.4 12S17.5 4 21 4s3.5 11 8 11M1 21c3.5 0 4-9 7-9s3.2 12 6.4 12S17.5 8 21 8s3.5 11 8 11"/>
+      <svg
+        width="30"
+        height="27"
+        viewBox="0 0 30 27"
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      >
+        <path d="M1 17c3.5 0 4-9 7-9s3.2 12 6.4 12S17.5 4 21 4s3.5 11 8 11M1 21c3.5 0 4-9 7-9s3.2 12 6.4 12S17.5 8 21 8s3.5 11 8 11" />
       </svg>
       <span>
         SOM <i>/</i> LAB

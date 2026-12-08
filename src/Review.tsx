@@ -162,9 +162,27 @@ export function Review() {
   return (
     <section className="chapter-section section-wrap" id="revisao" aria-labelledby="review-title">
       <SectionLabel number="07">Conclusão</SectionLabel>
-      <div className="finale"><h2 id="review-title">
-        O que ficou a vibrar<span>?</span>
-      </h2><svg aria-hidden="true" viewBox="0 0 450 140"><g fill="none" stroke="currentColor">{Array.from({length:42},(_,i)=><ellipse key={i} cx="220" cy="69" rx={15+i*4.85} ry={4+i*1.35} transform={`rotate(${-14+i*.28} 220 69)`} opacity={.88-i*.015} strokeWidth=".7"/>)}</g></svg></div>
+      <div className="finale">
+        <h2 id="review-title">
+          O que ficou a vibrar<span>?</span>
+        </h2>
+        <svg aria-hidden="true" viewBox="0 0 450 140">
+          <g fill="none" stroke="currentColor">
+            {Array.from({ length: 42 }, (_, i) => (
+              <ellipse
+                key={i}
+                cx="220"
+                cy="69"
+                rx={15 + i * 4.85}
+                ry={4 + i * 1.35}
+                transform={`rotate(${-14 + i * 0.28} 220 69)`}
+                opacity={0.88 - i * 0.015}
+                strokeWidth=".7"
+              />
+            ))}
+          </g>
+        </svg>
+      </div>
       <div className="review-grid">
         <div>
           <h3>Em resumo</h3>

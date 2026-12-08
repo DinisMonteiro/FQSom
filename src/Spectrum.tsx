@@ -24,15 +24,23 @@ function frequencyAt(tick: number) {
 }
 export function Spectrum() {
   const [hz, setHz] = useState(440);
-  const scale=useRef<HTMLDivElement>(null);
-  useEffect(()=>{
+  const scale = useRef<HTMLDivElement>(null);
+  useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
-    const mm=gsap.matchMedia();
-    mm.add('(prefers-reduced-motion: no-preference)',()=>{
-      gsap.fromTo(scale.current,{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0% 0 0)',ease:'none',scrollTrigger:{trigger:scale.current,start:'top 97%',end:'top 65%',scrub:true}});
+    const mm = gsap.matchMedia();
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+      gsap.fromTo(
+        scale.current,
+        { clipPath: 'inset(0 100% 0 0)' },
+        {
+          clipPath: 'inset(0 0% 0 0)',
+          ease: 'none',
+          scrollTrigger: { trigger: scale.current, start: 'top 97%', end: 'top 65%', scrub: true },
+        },
+      );
     });
-    return ()=>mm.revert();
-  },[]);
+    return () => mm.revert();
+  }, []);
   const band = hz < 20 ? 0 : hz <= 20000 ? 1 : 2;
   return (
     <section
@@ -46,9 +54,7 @@ export function Spectrum() {
           Espetro sonoro<span>.</span>
         </h2>
         <div className="spectrum-heading">
-          <span className="micro">
-          ESCALA LOGARÍTMICA
-          </span>
+          <span className="micro">ESCALA LOGARÍTMICA</span>
           <output htmlFor="spectrum-cursor">{hzLabel(hz)}</output>
         </div>
       </div>
