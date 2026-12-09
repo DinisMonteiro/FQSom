@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { MotionConfig, motion, useScroll } from 'motion/react';
 import { Brand, Icon } from './ui';
-import { Story } from './Story';
-import { Characteristics } from './Characteristics';
-import { Spectrum } from './Spectrum';
-import { Lab } from './Lab';
-import { Review } from './Review';
-import { useTone, type Tone } from './audio';
+import { Story } from './chapters/Story';
+import { Characteristics } from './chapters/Characteristics';
+import { Spectrum } from './chapters/Spectrum';
+import { Review } from './chapters/Review';
+import { Lab } from './lab/Lab';
+import { useTone, type Tone } from './lab/audio';
 
 const chapters = [
   ['inicio', 'Introdução'],

@@ -1,52 +1,58 @@
 # SOM / LAB — Laboratório de ondas
 
-Website escolar de acústica em português de Portugal. Ao percorrer sete cenas, o aluno segue a vibração de uma fonte, observa as compressões no ar, compara quatro características do som e explora o espetro. O laboratório permite ouvir quatro formas de onda e alterar a frequência e o volume durante a escuta. O percurso termina com cinco perguntas, um glossário e seis fontes científicas.
+Experiência escolar de acústica em português de Portugal. Um percurso de sete cenas acompanha uma vibração desde o altifalante até ao ouvido. No laboratório podes experimentar quatro formas de onda e ouvir as mudanças de frequência e volume enquanto arrastas os controlos. O quiz final tem cinco perguntas com feedback.
 
 ## Abrir no Windows
 
-Faz duplo clique em [Servidor.bat](Servidor.bat). A mensagem `Server Ligado` confirma o arranque. Um segundo duplo clique desliga o servidor e apresenta `Server desligado`. O primeiro arranque compila o site se faltar a pasta `dist`. [Abrir o site](http://127.0.0.1:3000/)
+Instala o Node.js 22.12 ou posterior, com npm. Faz duplo clique em [Servidor.bat](Servidor.bat) e aguarda a mensagem `Server Ligado`. No primeiro arranque, o script instala as dependências e compila o site, se necessário. Um segundo duplo clique desliga o servidor e apresenta `Server desligado`. [Abrir o site local](http://127.0.0.1:3000/)
 
-## Desenvolvimento
+## Desenvolver
 
-Requer Node.js 22.12 ou posterior e npm.
+Na raiz do projeto, executa estes comandos. O Vite atualiza a página à medida que editas o código.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-O Node integra o middleware do Vite. A página e a API usam a mesma porta. [Abrir o percurso](http://127.0.0.1:3000/#fundamentals) · [Experimentar no laboratório](http://127.0.0.1:3000/#laboratorio)
+O Node serve a página e a API na porta 3000. Podes definir outra porta com a variável `PORT`. [Abrir o laboratório](http://127.0.0.1:3000/#laboratorio)
 
-## Produção
+## Estrutura
+
+| Pasta | Conteúdo |
+| --- | --- |
+| [src/](src/) | Entrada React, navegação, estilos e elementos partilhados da interface |
+| [src/chapters/](src/chapters/) | Cenas do percurso, altifalante 3D, espetro sonoro e quiz |
+| [src/lab/](src/lab/) | Controlos de frequência e volume, osciloscópio e síntese Web Audio |
+| [public/](public/) | Ficheiros estáticos servidos pelo site |
+| [scripts/](scripts/) | Controlo do servidor no Windows e testes de browser |
+| [api/](api/) | Endpoint de saúde para a Vercel |
+| [referencias/](referencias/) | Mockups SVG e referências de design |
+| [docs/validacao/](docs/validacao/RELATORIO.md) | Relatório de testes, comparações visuais e capturas de computador e telemóvel |
+
+## Compilar e testar
+
+Com as dependências instaladas, compila a aplicação e inicia o servidor de produção.
 
 ```sh
 npm run build
 npm start
 ```
 
-O servidor entrega os ficheiros de `dist/`, incluindo o HTML inicial e as fontes. A variável `PORT` permite alterar a porta 3000. O endpoint `GET /api/health` devolve `{"status":"ok"}`.
+A compilação verifica os tipos TypeScript e escreve o site em `dist/`. O servidor [server.mjs](server.mjs) entrega esses ficheiros e responde com `{"status":"ok"}` em [GET /api/health](http://127.0.0.1:3000/api/health).
+
+Com o servidor de produção ligado, executa os testes num segundo terminal.
+
+```sh
+npm run test:browser
+```
+
+Os testes usam Playwright, Chrome e axe-core. Verificam a navegação, a animação, o áudio contínuo, o quiz e a acessibilidade. Para testar outra instância, define `BASE_URL`. Para indicar outro executável de Chromium, define `CHROME_PATH`.
+
+## Docker e Vercel
 
 ```sh
 docker compose up --build
 ```
 
-O Dockerfile compila a aplicação numa primeira etapa. O contentor final executa o servidor com o utilizador `node` e escuta em `0.0.0.0:3000`. Na Vercel, `vercel.json` seleciona Vite e a saída estática `dist/`. A função `api/health.js` fornece o endpoint de saúde nesse ambiente.
-
-## Componentes
-
-| Ficheiros | Responsabilidade |
-| --- | --- |
-| `src/Story.tsx`, `src/AcousticScene.tsx` | Câmara, altifalante, partículas procedurais e diagrama alternativo para dispositivos sem WebGL |
-| `src/Characteristics.tsx`, `src/Spectrum.tsx` | Traço de pressão controlado pelo scroll e escala logarítmica de frequências |
-| `src/Lab.tsx`, `src/audio.ts` | Osciloscópio de 10 ms, harmónicos e som contínuo com frequência e ganho ajustáveis |
-| `src/App.tsx`, `src/Review.tsx`, `src/styles.css` | Navegação, paragem global do áudio, revisão e apresentação responsiva |
-
-## Verificação
-
-```sh
-npm run typecheck
-npm run build
-npm run test:browser
-```
-
-O teste de browser usa Playwright, axe-core e nós reais de Web Audio. Requer o servidor de produção em execução e o Google Chrome instalado. `CHROME_PATH` permite indicar outro executável compatível e `BASE_URL` permite testar outra instância. [Capturas, comparação com as referências e relatório de testes](output/playwright/cinematografico/RELATORIO.md)
+O Compose publica a porta 3000 e verifica a saúde do servidor. O [Dockerfile](Dockerfile) compila a aplicação numa primeira etapa e executa o servidor com o utilizador `node` na imagem final. Na Vercel, [vercel.json](vercel.json) seleciona o Vite e a pasta `dist/`.

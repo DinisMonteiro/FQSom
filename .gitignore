@@ -1,3 +1,19 @@
+# Dependências e compilação
 node_modules/
-dist/
+/dist/
+*.tsbuildinfo
+
+# Resultados locais de testes
+/output/
+/playwright-report/
+/test-results/
+/coverage/
+
+# Configuração local, registos e ficheiros do sistema
+/.vercel/
+.env
+.env.*
+!.env.example
 *.log
+.DS_Store
+Thumbs.db
